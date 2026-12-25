@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Zielpfad 2027</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zielpfad">
+<link rel="apple-touch-icon" href="icon.png">
+<style>:root{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}body{margin:0}[hidden]{display:none!important}</style>
+<style>
+/* Eine Spalte: Jahresstand oben, darunter je Ziel ein Pfad mit drei Etappen und Gipfel */
+:root{--bg:#eef3f1;--card:#fff;--fg:#14282b;--mut:#587074;--line:#d3dfdc;--acc:#0f7c74;--sun:#e8891c;--onacc:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e191b;--card:#172729;--fg:#e6f0ee;--mut:#93aaac;--line:#2b4144;--acc:#3fc1b2;--sun:#f5a743;--onacc:#06201e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e191b;--card:#172729;--fg:#e6f0ee;--mut:#93aaac;--line:#2b4144;--acc:#3fc1b2;--sun:#f5a743;--onacc:#06201e;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 Inter,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:14px}
+h1,h2,.big{font-family:'Space Grotesk',system-ui,sans-serif;margin:0;line-height:1.15}
+h1{font-size:1.7rem}h2{font-size:1.15rem;overflow-wrap:anywhere}
+.big{font-size:2.6rem;color:var(--acc);font-variant-numeric:tabular-nums}
+.mut{color:var(--mut);font-size:.9rem;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.path{position:relative;height:10px;background:var(--line);border-radius:5px;margin:8px 6px}
+.fill{position:absolute;inset:0 auto 0 0;background:var(--acc);border-radius:5px;transition:width .5s}
+.flag{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:18px;color:var(--mut);background:var(--card);border-radius:50%;width:20px;height:20px;display:grid;place-items:center;line-height:1}
+.flag.on{color:var(--sun)}
+button{font:600 1rem Inter,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg)}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+button.link{border:0;color:var(--mut);font-weight:400;font-size:.9rem;padding:0 4px}
+input{font:16px Inter,system-ui,sans-serif;min-height:44px;width:100%;box-sizing:border-box;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+label{font-size:.85rem;color:var(--mut);display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.val{width:110px}
+:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head><body>
+<main>
+ <header><h1>Zielpfad 2027</h1><p class="mut" id="days"></p></header>
+ <section class="card">
+  <div class="row between"><div><div class="big" id="total">0 %</div><p class="mut">Gesamtfortschritt</p></div>
+  <div><div class="big" id="stars">★ 0</div><p class="mut" id="rank"></p></div></div>
+ </section>
+ <p class="mut" id="msg" role="status">Lade deine Ziele …</p>
+ <div id="list" style="display:contents"></div>
+ <button class="pri" id="new" disabled>Neues Ziel</button>
+ <form class="card" id="form" hidden>
+  <h2 id="ft">Neues Ziel</h2>
+  <label>Was willst du erreichen?<input id="n" required maxlength="80" placeholder="z. B. Bücher lesen"></label>
+  <div class="row"><label>Startwert<input id="s" inputmode="decimal" value="0" required></label><label>Zielwert<input id="t" inputmode="decimal" required placeholder="12"></label></div>
+  <label>Einheit<input id="u" maxlength="20" placeholder="Bücher, km, kg …"></label>
+  <p class="mut">Soll ein Wert sinken (z. B. Ausgaben), ist der Zielwert kleiner als der Startwert. Für „einmal geschafft“: Start 0, Ziel 1.</p>
+  <div class="row"><button class="pri">Speichern</button><button type="button" id="cancel">Abbrechen</button></div>
+ </form>
+ <section class="card"><p class="mut">Sicherung: Speichere ab und zu eine Kopie in „Dateien“.</p>
+  <button id="exp">Sicherung speichern</button>
+  <label>Sicherung wiederherstellen (ersetzt alle Ziele)<input type="file" id="imp" accept=".json,application/json" style="padding-top:8px"></label></section>
+</main>
+<script>
+(async()=>{
+const $=i=>document.getElementById(i);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const num=v=>{v=String(v).trim().replace(/\s/g,'');if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return v===''?NaN:Number(v)};
+const fmt=v=>v.toLocaleString('de-DE',{maximumFractionDigits:2});
+const start=new Date(2027,0,1),end=new Date(2028,0,1),now=new Date();
+const elapsed=Math.min(1,Math.max(0,(now-start)/(end-start)));
+$('days').textContent=now<start?`Start in ${Math.ceil((start-now)/864e5)} Tagen. Leg deine Ziele schon an.`:now<end?`Noch ${Math.ceil((end-now)/864e5)} Tage`:'Das Jahr ist geschafft.';
+let goals=[],col=null,editing=null;
+const prog=g=>g.t===g.s?0:Math.min(1,Math.max(0,(g.c-g.s)/(g.t-g.s)));
+
+function render(){
+ let stars=0,sum=0;const list=$('list');list.replaceChildren();
+ for(const g of goals){
+  const p=prog(g);sum+=p;const got=[.25,.5,.75,1].filter(m=>p>=m).length;stars+=got;
+  const c=el('section','card'),head=el('div','row between');
+  head.append(el('h2','',g.n),el('strong','',Math.floor(p*100)+' %'));
+  const path=el('div','path'),fill=el('div','fill');fill.style.width=p*100+'%';path.append(fill);
+  [.25,.5,.75,1].forEach(m=>{const f=el('span','flag'+(p>=m?' on':''),p>=m?'★':'☆');f.style.left=m*100+'%';path.append(f)});
+  let state=p>=1?'Gipfel erreicht!':elapsed===0?'Bereit zum Start':p>=elapsed?'Im Plan':`Etwas hinter Plan (Soll heute: ${fmt(Math.round((g.s+(g.t-g.s)*elapsed)*10)/10)})`;
+  const info=el('p','mut',`${fmt(g.c)} von ${fmt(g.t)} ${g.u} · ${state}`);
+  const act=el('div','row'),inp=el('input','val');inp.inputMode='decimal';inp.id='v-'+g.id;inp.placeholder='Neuer Stand';inp.setAttribute('aria-label','Neuer Stand für '+g.n);
+  const set=el('button','','Eintragen');set.onclick=()=>{const v=num(inp.value);if(isFinite(v))save({...g,c:v});else inp.focus()};
+  const step=g.t>=g.s?1:-1,plus=el('button','pri',step>0?'+1':'−1');plus.onclick=()=>save({...g,c:Math.round((g.c+step)*100)/100});
+  act.append(plus,inp,set);
+  const more=el('div','row between'),ed=el('button','link','Bearbeiten'),del=el('button','link','Löschen');
+  ed.onclick=()=>open(g);
+  del.onclick=()=>{if(del.dataset.sure)remove(g);else{del.dataset.sure=1;del.textContent='Wirklich löschen?'}};
+  more.append(ed,del);c.append(head,path,info,act,more);list.append(c);
+ }
+ $('total').textContent=(goals.length?Math.floor(sum/goals.length*100):0)+' %';
+ $('stars').textContent='★ '+stars;
+ const share=goals.length?stars/(goals.length*4):0;
+ $('rank').textContent=share>=1?'Gipfelstürmer':share>=.75?'Bergprofi':share>=.5?'Kletterer':share>=.25?'Wanderer':'Basislager';
+ $('msg').textContent=goals.length?'':'Noch keine Ziele. Tippe auf „Neues Ziel“.';
+}
+function open(g){editing=g||null;$('ft').textContent=g?'Ziel bearbeiten':'Neues Ziel';$('form').reset();
+ if(g){$('n').value=g.n;$('s').value=fmt(g.s);$('t').value=fmt(g.t);$('u').value=g.u}
+ $('form').hidden=false;$('new').hidden=true;$('form').scrollIntoView({behavior:'smooth'});}
+function close(){$('form').hidden=true;$('new').hidden=false;editing=null}
+const fail=()=>{$('msg').textContent='Speichern hat nicht geklappt. Bitte prüfe die Verbindung und versuche es noch einmal.'};
+async function save(g){
+ try{const {id,...d}=g;
+  if(col)await col.doc(id).set(d);
+  else{const i=goals.findIndex(x=>x.id===id);i<0?goals.push(g):goals[i]=g;localStorage.setItem('zielpfad',JSON.stringify(goals));render()}
+  return true}catch(e){fail();return false}
+}
+async function remove(g){
+ try{if(col)await col.doc(g.id).delete();else{goals=goals.filter(x=>x.id!==g.id);localStorage.setItem('zielpfad',JSON.stringify(goals));render()}}catch(e){fail()}
+}
+$('new').onclick=()=>open();$('cancel').onclick=close;
+$('form').onsubmit=async e=>{e.preventDefault();
+ const s=num($('s').value),t=num($('t').value);
+ if(!isFinite(s)||!isFinite(t)||s===t){$('ft').textContent='Start und Ziel: zwei verschiedene Zahlen';return}
+ const c=editing?(editing.c===editing.s?s:editing.c):s;
+ if(await save({id:editing?editing.id:'g'+Date.now().toString(36),n:$('n').value.trim(),s,t,c,u:$('u').value.trim()}))close();
+};
+
+try{goals=JSON.parse(localStorage.getItem('zielpfad'))||[]}catch(e){}
+$('new').disabled=false;render();
+navigator.storage?.persist?.();
+$('exp').onclick=async()=>{
+ const f=new File([JSON.stringify(goals)],'zielpfad-sicherung.json',{type:'application/json'});
+ if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}
+ else{const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()}
+};
+$('imp').onchange=async e=>{
+ try{const d=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(d)||!d.every(g=>g&&typeof g.id==='string'&&typeof g.n==='string'&&[g.s,g.t,g.c].every(Number.isFinite)))throw 0;
+  goals=d.map(g=>({...g,u:String(g.u||'')}));localStorage.setItem('zielpfad',JSON.stringify(goals));render();
+ }catch(x){$('msg').textContent='Diese Datei ist keine gültige Sicherung.'}
+ e.target.value='';
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+})();
+</script>
+
+</body></html>
