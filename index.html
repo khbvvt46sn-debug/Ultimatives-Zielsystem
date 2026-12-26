@@ -30,6 +30,12 @@ input{font:16px Inter,system-ui,sans-serif;min-height:44px;width:100%;box-sizing
 label{font-size:.85rem;color:var(--mut);display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
 .val{width:110px}
 :focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+p.state{margin:4px 0;font-weight:600}
+.ok{color:var(--acc)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+#alert{margin:0;font-weight:600}
+.soll{position:absolute;top:-6px;bottom:-6px;width:3px;margin-left:-1px;background:var(--fg);border-radius:2px}
+:root{--warn:#8a5a00;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--warn:#f5c04a;--bad:#ff8a80}}
 @media (prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head><body>
@@ -39,6 +45,7 @@ label{font-size:.85rem;color:var(--mut);display:flex;flex-direction:column;gap:4
   <div class="row between"><div><div class="big" id="total">0 %</div><p class="mut">Gesamtfortschritt</p></div>
   <div><div class="big" id="stars">★ 0</div><p class="mut" id="rank"></p></div></div>
  </section>
+ <p id="alert" hidden></p>
  <p class="mut" id="msg" role="status">Lade deine Ziele …</p>
  <div id="list" style="display:contents"></div>
  <button class="pri" id="new" disabled>Neues Ziel</button>
@@ -64,18 +71,39 @@ const start=new Date(2027,0,1),end=new Date(2028,0,1),now=new Date();
 const elapsed=Math.min(1,Math.max(0,(now-start)/(end-start)));
 $('days').textContent=now<start?`Start in ${Math.ceil((start-now)/864e5)} Tagen. Leg deine Ziele schon an.`:now<end?`Noch ${Math.ceil((end-now)/864e5)} Tage`:'Das Jahr ist geschafft.';
 let goals=[],col=null,editing=null;
+const day=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5;
+const total=day(end)-day(start);
+const passed=Math.min(total,Math.max(0,day(now)-day(start)));
+const left=total-passed;
+const r1=v=>fmt(Math.round(v*10)/10);
+const days=n=>n===1?'1 Tag':n+' Tagen';
+function check(g){
+ const p=prog(g),once=g.s===0&&g.t===1,need=Math.abs(g.t-g.c),u=g.u?' '+g.u:'';
+ if(p>=1)return{k:'ok',h:'Gipfel erreicht!',d:''};
+ if(!left)return{k:'bad',h:'Nicht erreicht',d:`Es fehlten ${r1(need)}${u}.`};
+ if(once){const late=passed>0&&left<=60;return{k:late?(left<=30?'bad':'warn'):'ok',h:late?(left<=30?'⚠ Gefährdet':'Achtung'):'Offen',d:`Einmaliges Ziel, bis 31.12. (Resttage: ${left})`}}
+ const week=need/left*7,rate=week>=1?`${r1(week)}${u} pro Woche`:`${r1(need/left*30.4)}${u} pro Monat`;
+ const d=`Noch ${r1(need)}${u} in ${days(left)}${left<7?'':', also '+rate}.`;
+ if(!passed)return{k:'ok',h:'Bereit zum Start',d};
+ const share=passed/total,soll=g.s+(g.t-g.s)*share,behind=(share-p)*total,factor=(1-p)/(1-share);
+ const gap=`Soll heute: ${r1(soll)}${u}. ${d}`;
+ if(behind>30||(behind>7&&factor>=1.5))return{k:'bad',h:`⚠ Gefährdet: ${Math.round(behind)} Tage im Rückstand`,d:gap};
+ if(behind>14)return{k:'warn',h:`Achtung: ${Math.round(behind)} Tage im Rückstand`,d:gap};
+ return{k:'ok',h:'Im Plan',d:gap};
+}
 const prog=g=>g.t===g.s?0:Math.min(1,Math.max(0,(g.c-g.s)/(g.t-g.s)));
 
 function render(){
- let stars=0,sum=0;const list=$('list');list.replaceChildren();
+ let stars=0,sum=0;const alerts={warn:0,bad:0};const list=$('list');list.replaceChildren();
  for(const g of goals){
   const p=prog(g);sum+=p;const got=[.25,.5,.75,1].filter(m=>p>=m).length;stars+=got;
   const c=el('section','card'),head=el('div','row between');
   head.append(el('h2','',g.n),el('strong','',Math.floor(p*100)+' %'));
   const path=el('div','path'),fill=el('div','fill');fill.style.width=p*100+'%';path.append(fill);
   [.25,.5,.75,1].forEach(m=>{const f=el('span','flag'+(p>=m?' on':''),p>=m?'★':'☆');f.style.left=m*100+'%';path.append(f)});
-  let state=p>=1?'Gipfel erreicht!':elapsed===0?'Bereit zum Start':p>=elapsed?'Im Plan':`Etwas hinter Plan (Soll heute: ${fmt(Math.round((g.s+(g.t-g.s)*elapsed)*10)/10)})`;
-  const info=el('p','mut',`${fmt(g.c)} von ${fmt(g.t)} ${g.u} · ${state}`);
+  const r=check(g),once=g.s===0&&g.t===1;if(r.k!=='ok')alerts[r.k]++;
+  if(!once&&passed&&left){const m=el('span','soll');m.style.left=passed/total*100+'%';path.append(m)}
+  const info=el('div');info.append(el('p','mut',`${fmt(g.c)} von ${fmt(g.t)} ${g.u}`),el('p','state '+r.k,r.h),el('p','mut',r.d));
   const act=el('div','row'),inp=el('input','val');inp.inputMode='decimal';inp.id='v-'+g.id;inp.placeholder='Neuer Stand';inp.setAttribute('aria-label','Neuer Stand für '+g.n);
   const set=el('button','','Eintragen');set.onclick=()=>{const v=num(inp.value);if(isFinite(v))save({...g,c:v});else inp.focus()};
   const step=g.t>=g.s?1:-1,plus=el('button','pri',step>0?'+1':'−1');plus.onclick=()=>save({...g,c:Math.round((g.c+step)*100)/100});
@@ -85,6 +113,8 @@ function render(){
   del.onclick=()=>{if(del.dataset.sure)remove(g);else{del.dataset.sure=1;del.textContent='Wirklich löschen?'}};
   more.append(ed,del);c.append(head,path,info,act,more);list.append(c);
  }
+ const al=$('alert'),n=alerts.warn+alerts.bad;al.hidden=!n;al.className='card state '+(alerts.bad?'bad':'warn');
+ al.textContent=[alerts.bad&&`${alerts.bad} gefährdet`,alerts.warn&&`${alerts.warn} mit Rückstand`].filter(Boolean).join(' · ');
  $('total').textContent=(goals.length?Math.floor(sum/goals.length*100):0)+' %';
  $('stars').textContent='★ '+stars;
  const share=goals.length?stars/(goals.length*4):0;
