@@ -4,7 +4,7 @@
 <title>Zielpfad 2027</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Zielpfad">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png?v=2">
 <style>:root{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}body{margin:0}[hidden]{display:none!important}</style>
 <style>
 /* Eine Spalte: Jahresstand oben, darunter je Ziel ein Pfad mit drei Etappen und Gipfel */
@@ -26,6 +26,9 @@ h1{font-size:1.7rem}h2{font-size:1.15rem;overflow-wrap:anywhere}
 button{font:600 1rem Inter,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg)}
 button.pri{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
 button.link{border:0;color:var(--mut);font-weight:400;font-size:.9rem;padding:0 4px}
+select{font:16px Inter,system-ui,sans-serif;min-height:44px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:0 8px}
+#lang{width:auto}
+.fill.warn{background:var(--warn)}.fill.bad{background:var(--bad)}
 input{font:16px Inter,system-ui,sans-serif;min-height:44px;width:100%;box-sizing:border-box;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 label{font-size:.85rem;color:var(--mut);display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
 .val{width:110px}
@@ -40,126 +43,129 @@ p.state{margin:4px 0;font-weight:600}
 </style>
 </head><body>
 <main>
- <header><h1>Zielpfad 2027</h1><p class="mut" id="days"></p></header>
- <section class="card">
-  <div class="row between"><div><div class="big" id="total">0 %</div><p class="mut">Gesamtfortschritt</p></div>
-  <div><div class="big" id="stars">★ 0</div><p class="mut" id="rank"></p></div></div>
- </section>
+ <header class="row between"><div><h1>Zielpfad 2027</h1><p class="mut" id="days"></p></div><select id="lang" aria-label="Language"><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="sv">Svenska</option><option value="da">Dansk</option><option value="fi">Suomi</option></select></header>
+ <section class="card"><div class="row between"><div><div class="big" id="total"></div><p class="mut" data-i="onPlanSum"></p></div>
+  <div><div class="big" id="stars"></div><p class="mut" id="rank"></p></div></div></section>
  <p id="alert" hidden></p>
- <p class="mut" id="msg" role="status">Lade deine Ziele …</p>
+ <p class="mut" id="msg" role="status"></p>
  <div id="list" style="display:contents"></div>
- <button class="pri" id="new" disabled>Neues Ziel</button>
+ <button class="pri" id="new" data-i="newGoal"></button>
  <form class="card" id="form" hidden>
-  <h2 id="ft">Neues Ziel</h2>
-  <label>Was willst du erreichen?<input id="n" required maxlength="80" placeholder="z. B. Bücher lesen"></label>
-  <div class="row"><label>Startwert<input id="s" inputmode="decimal" value="0" required></label><label>Zielwert<input id="t" inputmode="decimal" required placeholder="12"></label></div>
-  <label>Einheit<input id="u" maxlength="20" placeholder="Bücher, km, kg …"></label>
-  <p class="mut">Soll ein Wert sinken (z. B. Ausgaben), ist der Zielwert kleiner als der Startwert. Für „einmal geschafft“: Start 0, Ziel 1.</p>
-  <div class="row"><button class="pri">Speichern</button><button type="button" id="cancel">Abbrechen</button></div>
+  <h2 id="ft"></h2>
+  <label><span data-i="type"></span><select id="k"><option value="up" data-i="up"></option><option value="max" data-i="max"></option></select></label>
+  <label><span data-i="what"></span><input id="n" required maxlength="80"></label>
+  <div class="row"><label id="sl"><span data-i="startV"></span><input id="s" inputmode="decimal" value="0"></label><label><span id="tl"></span><input id="t" inputmode="decimal" required></label></div>
+  <label><span data-i="unit"></span><input id="u" maxlength="20"></label>
+  <p class="mut" id="hint"></p>
+  <div class="row"><button class="pri" data-i="save"></button><button type="button" id="cancel" data-i="cancel"></button></div>
  </form>
- <section class="card"><p class="mut">Sicherung: Speichere ab und zu eine Kopie in „Dateien“.</p>
-  <button id="exp">Sicherung speichern</button>
-  <label>Sicherung wiederherstellen (ersetzt alle Ziele)<input type="file" id="imp" accept=".json,application/json" style="padding-top:8px"></label></section>
+ <section class="card"><p class="mut" data-i="backupInfo"></p><button id="exp" data-i="backup"></button>
+  <label><span data-i="restore"></span><input type="file" id="imp" accept=".json,application/json" style="padding-top:8px"></label></section>
 </main>
 <script>
-(async()=>{
+(()=>{
+const L={
+de:{loc:'de-DE',onPlanSum:'Ziele im Plan',newGoal:'Neues Ziel',editGoal:'Ziel bearbeiten',type:'Zieltyp',up:'Mehr ist besser',max:'Obergrenze: weniger ist besser',what:'Was ist dein Ziel?',startV:'Startwert',target:'Zielwert',limit:'Höchstwert pro Jahr',unit:'Einheit (z. B. Einheiten, Gläser)',hintUp:'Soll ein Wert sinken (z. B. Gewicht), ist der Zielwert kleiner als der Startwert.',hintMax:'Trage ein, was du verbraucht hast. Sterne gibt es für jedes Quartal im Rahmen.',save:'Speichern',cancel:'Abbrechen',backupInfo:'Sicherung: Speichere ab und zu eine Kopie in „Dateien“.',backup:'Sicherung speichern',restore:'Sicherung wiederherstellen (ersetzt alle Ziele)',startsIn:'Tage bis zum Start',daysLeft:'Resttage: {d}',over:'Das Jahr ist vorbei.',empty:'Noch keine Ziele. Tippe auf „Neues Ziel“.',badFile:'Diese Datei ist keine gültige Sicherung.',saveErr:'Speichern hat nicht geklappt.',badInput:'Bitte prüfe die Zahlen.',newVal:'Neuer Stand',enter:'Eintragen',edit:'Bearbeiten',del:'Löschen',sure:'Wirklich löschen?',of:'{c} von {t}',used:'{c} von maximal {t}',usedPct:'{p} % verbraucht',ready:'Bereit zum Start',done:'Gipfel erreicht!',kept:'Geschafft: Obergrenze eingehalten',missed:'Nicht erreicht',exceeded:'Obergrenze überschritten',onPlan:'Im Plan',ahead:'Im Plan: {n} Tage Vorsprung',warn:'Achtung: {n} Tage im Rückstand',bad:'⚠ Gefährdet: {n} Tage im Rückstand',once:'Offen (einmaliges Ziel bis 31.12.)',onceLate:'⚠ Einmaliges Ziel noch offen',need:'Soll heute: {s}. Noch {r}, also {rate}.',budget:'Plan bis heute: höchstens {s}. Noch {r} übrig, also höchstens {rate}.',week:'{v} pro Woche',month:'{v} pro Monat',nBad:'{n} gefährdet',nWarn:'{n} mit Rückstand',ranks:['Basislager','Wanderer','Kletterer','Bergprofi','Gipfelstürmer']},
+en:{loc:'en-GB',onPlanSum:'Goals on track',newGoal:'New goal',editGoal:'Edit goal',type:'Goal type',up:'More is better',max:'Upper limit: less is better',what:'What is your goal?',startV:'Start value',target:'Target',limit:'Maximum per year',unit:'Unit (e.g. sessions, glasses)',hintUp:'If a value should go down (e.g. weight), make the target lower than the start value.',hintMax:'Enter what you have used. You earn a star for each quarter within the limit.',save:'Save',cancel:'Cancel',backupInfo:'Backup: save a copy to “Files” now and then.',backup:'Save backup',restore:'Restore backup (replaces all goals)',startsIn:'Days until start',daysLeft:'Days left: {d}',over:'The year is over.',empty:'No goals yet. Tap “New goal”.',badFile:'This file is not a valid backup.',saveErr:'Saving failed.',badInput:'Please check the numbers.',newVal:'New value',enter:'Set',edit:'Edit',del:'Delete',sure:'Really delete?',of:'{c} of {t}',used:'{c} of at most {t}',usedPct:'{p} % used',ready:'Ready to start',done:'Summit reached!',kept:'Done: limit kept',missed:'Not reached',exceeded:'Limit exceeded',onPlan:'On track',ahead:'On track: {n} days ahead',warn:'Caution: {n} days behind',bad:'⚠ At risk: {n} days behind',once:'Open (one-off goal, due 31 Dec)',onceLate:'⚠ One-off goal still open',need:'Target today: {s}. {r} to go, which is {rate}.',budget:'Plan to date: at most {s}. {r} left, so at most {rate}.',week:'{v} per week',month:'{v} per month',nBad:'{n} at risk',nWarn:'{n} behind',ranks:['Base camp','Hiker','Climber','Mountain pro','Summit master']},
+fr:{loc:'fr-FR',onPlanSum:'Objectifs dans les temps',newGoal:'Nouvel objectif',editGoal:'Modifier l’objectif',type:'Type d’objectif',up:'Plus, c’est mieux',max:'Plafond : moins, c’est mieux',what:'Quel est ton objectif ?',startV:'Valeur de départ',target:'Valeur cible',limit:'Maximum par an',unit:'Unité (p. ex. séances, verres)',hintUp:'Si une valeur doit baisser (p. ex. le poids), la cible est inférieure au départ.',hintMax:'Saisis ce que tu as consommé. Une étoile par trimestre dans la limite.',save:'Enregistrer',cancel:'Annuler',backupInfo:'Sauvegarde : enregistre parfois une copie dans « Fichiers ».',backup:'Sauvegarder',restore:'Restaurer (remplace tous les objectifs)',startsIn:'Jours avant le début',daysLeft:'Jours restants : {d}',over:'L’année est terminée.',empty:'Aucun objectif. Touche « Nouvel objectif ».',badFile:'Ce fichier n’est pas une sauvegarde valide.',saveErr:'L’enregistrement a échoué.',badInput:'Vérifie les nombres.',newVal:'Nouvelle valeur',enter:'Saisir',edit:'Modifier',del:'Supprimer',sure:'Vraiment supprimer ?',of:'{c} sur {t}',used:'{c} sur un maximum de {t}',usedPct:'{p} % utilisé',ready:'Prêt à partir',done:'Sommet atteint !',kept:'Réussi : plafond respecté',missed:'Non atteint',exceeded:'Plafond dépassé',onPlan:'Dans les temps',ahead:'Dans les temps : {n} jours d’avance',warn:'Attention : {n} jours de retard',bad:'⚠ En danger : {n} jours de retard',once:'Ouvert (objectif unique, au 31/12)',onceLate:'⚠ Objectif unique encore ouvert',need:'Attendu aujourd’hui : {s}. Reste {r}, soit {rate}.',budget:'Prévu à ce jour : au plus {s}. Il reste {r}, soit au plus {rate}.',week:'{v} par semaine',month:'{v} par mois',nBad:'{n} en danger',nWarn:'{n} en retard',ranks:['Camp de base','Randonneur','Grimpeur','Alpiniste','Conquérant']},
+es:{loc:'es-ES',onPlanSum:'Objetivos según el plan',newGoal:'Nuevo objetivo',editGoal:'Editar objetivo',type:'Tipo de objetivo',up:'Cuanto más, mejor',max:'Límite máximo: cuanto menos, mejor',what:'¿Cuál es tu objetivo?',startV:'Valor inicial',target:'Meta',limit:'Máximo al año',unit:'Unidad (p. ej. sesiones, vasos)',hintUp:'Si un valor debe bajar (p. ej. el peso), la meta es menor que el valor inicial.',hintMax:'Anota lo que has consumido. Ganas una estrella por cada trimestre dentro del límite.',save:'Guardar',cancel:'Cancelar',backupInfo:'Copia: guarda de vez en cuando una en «Archivos».',backup:'Guardar copia',restore:'Restaurar copia (sustituye todos los objetivos)',startsIn:'Días para empezar',daysLeft:'Días restantes: {d}',over:'El año ha terminado.',empty:'Aún no hay objetivos. Toca «Nuevo objetivo».',badFile:'Este archivo no es una copia válida.',saveErr:'No se ha podido guardar.',badInput:'Revisa los números.',newVal:'Nuevo valor',enter:'Anotar',edit:'Editar',del:'Borrar',sure:'¿Borrar de verdad?',of:'{c} de {t}',used:'{c} de un máximo de {t}',usedPct:'{p} % usado',ready:'Listo para empezar',done:'¡Cima alcanzada!',kept:'Logrado: límite respetado',missed:'No alcanzado',exceeded:'Límite superado',onPlan:'Según el plan',ahead:'Según el plan: {n} días de ventaja',warn:'Atención: {n} días de retraso',bad:'⚠ En riesgo: {n} días de retraso',once:'Pendiente (objetivo único, hasta el 31/12)',onceLate:'⚠ Objetivo único aún pendiente',need:'Previsto hoy: {s}. Faltan {r}, es decir, {rate}.',budget:'Plan hasta hoy: como máximo {s}. Quedan {r}, es decir, como máximo {rate}.',week:'{v} por semana',month:'{v} al mes',nBad:'{n} en riesgo',nWarn:'{n} con retraso',ranks:['Campamento base','Senderista','Escalador','Montañero','Conquistador']},
+sv:{loc:'sv-SE',onPlanSum:'Mål enligt plan',newGoal:'Nytt mål',editGoal:'Redigera mål',type:'Måltyp',up:'Mer är bättre',max:'Övre gräns: mindre är bättre',what:'Vad är ditt mål?',startV:'Startvärde',target:'Målvärde',limit:'Högsta värde per år',unit:'Enhet (t.ex. pass, glas)',hintUp:'Om ett värde ska minska (t.ex. vikt), sätt målvärdet lägre än startvärdet.',hintMax:'Ange vad du har förbrukat. Du får en stjärna för varje kvartal inom gränsen.',save:'Spara',cancel:'Avbryt',backupInfo:'Säkerhetskopia: spara då och då en kopia i ”Filer”.',backup:'Spara kopia',restore:'Återställ kopia (ersätter alla mål)',startsIn:'Dagar till start',daysLeft:'Dagar kvar: {d}',over:'Året är slut.',empty:'Inga mål ännu. Tryck på ”Nytt mål”.',badFile:'Filen är ingen giltig säkerhetskopia.',saveErr:'Det gick inte att spara.',badInput:'Kontrollera siffrorna.',newVal:'Nytt värde',enter:'Ange',edit:'Redigera',del:'Radera',sure:'Verkligen radera?',of:'{c} av {t}',used:'{c} av högst {t}',usedPct:'{p} % förbrukat',ready:'Redo att börja',done:'Toppen nådd!',kept:'Klarat: gränsen hölls',missed:'Inte uppnått',exceeded:'Gränsen överskriden',onPlan:'Enligt plan',ahead:'Enligt plan: {n} dagar före',warn:'Varning: {n} dagar efter',bad:'⚠ I farozonen: {n} dagar efter',once:'Öppet (engångsmål till 31/12)',onceLate:'⚠ Engångsmålet är fortfarande öppet',need:'Mål i dag: {s}. {r} återstår, alltså {rate}.',budget:'Plan till i dag: högst {s}. {r} kvar, alltså högst {rate}.',week:'{v} per vecka',month:'{v} per månad',nBad:'{n} i farozonen',nWarn:'{n} efter plan',ranks:['Basläger','Vandrare','Klättrare','Bergsproffs','Toppstormare']},
+da:{loc:'da-DK',onPlanSum:'Mål efter planen',newGoal:'Nyt mål',editGoal:'Rediger mål',type:'Måltype',up:'Mere er bedre',max:'Øvre grænse: mindre er bedre',what:'Hvad er dit mål?',startV:'Startværdi',target:'Målværdi',limit:'Højeste værdi om året',unit:'Enhed (f.eks. træninger, glas)',hintUp:'Skal en værdi falde (f.eks. vægt), skal målet være lavere end startværdien.',hintMax:'Indtast dit forbrug. Du får en stjerne for hvert kvartal inden for grænsen.',save:'Gem',cancel:'Annuller',backupInfo:'Sikkerhedskopi: gem en kopi i ”Arkiver” en gang imellem.',backup:'Gem kopi',restore:'Gendan kopi (erstatter alle mål)',startsIn:'Dage til start',daysLeft:'Dage tilbage: {d}',over:'Året er slut.',empty:'Ingen mål endnu. Tryk på ”Nyt mål”.',badFile:'Filen er ikke en gyldig sikkerhedskopi.',saveErr:'Kunne ikke gemme.',badInput:'Kontrollér tallene.',newVal:'Ny værdi',enter:'Indtast',edit:'Rediger',del:'Slet',sure:'Vil du slette?',of:'{c} af {t}',used:'{c} af højst {t}',usedPct:'{p} % brugt',ready:'Klar til start',done:'Toppen er nået!',kept:'Klaret: grænsen blev holdt',missed:'Ikke nået',exceeded:'Grænsen er overskredet',onPlan:'Efter planen',ahead:'Efter planen: {n} dage foran',warn:'Pas på: {n} dage bagud',bad:'⚠ I fare: {n} dage bagud',once:'Åbent (engangsmål til 31/12)',onceLate:'⚠ Engangsmålet er stadig åbent',need:'Mål i dag: {s}. {r} mangler, altså {rate}.',budget:'Plan til i dag: højst {s}. {r} tilbage, altså højst {rate}.',week:'{v} om ugen',month:'{v} om måneden',nBad:'{n} i fare',nWarn:'{n} bagud',ranks:['Basislejr','Vandrer','Klatrer','Bjergprofi','Topstormer']},
+fi:{loc:'fi-FI',onPlanSum:'Tavoitteita aikataulussa',newGoal:'Uusi tavoite',editGoal:'Muokkaa tavoitetta',type:'Tavoitteen tyyppi',up:'Enemmän on parempi',max:'Yläraja: vähemmän on parempi',what:'Mikä on tavoitteesi?',startV:'Lähtöarvo',target:'Tavoitearvo',limit:'Enimmäismäärä vuodessa',unit:'Yksikkö (esim. treenit, lasit)',hintUp:'Jos arvon pitää laskea (esim. paino), aseta tavoite lähtöarvoa pienemmäksi.',hintMax:'Kirjaa kulutuksesi. Saat tähden jokaisesta rajoissa pysytystä vuosineljänneksestä.',save:'Tallenna',cancel:'Peruuta',backupInfo:'Varmuuskopio: tallenna välillä kopio Tiedostot-appiin.',backup:'Tallenna varmuuskopio',restore:'Palauta varmuuskopio (korvaa kaikki tavoitteet)',startsIn:'Päiviä alkuun',daysLeft:'Päiviä jäljellä: {d}',over:'Vuosi on päättynyt.',empty:'Ei vielä tavoitteita. Napauta ”Uusi tavoite”.',badFile:'Tiedosto ei ole kelvollinen varmuuskopio.',saveErr:'Tallennus epäonnistui.',badInput:'Tarkista luvut.',newVal:'Uusi arvo',enter:'Kirjaa',edit:'Muokkaa',del:'Poista',sure:'Poistetaanko?',of:'{c} / {t}',used:'{c} / enintään {t}',usedPct:'{p} % käytetty',ready:'Valmiina aloittamaan',done:'Huippu saavutettu!',kept:'Onnistui: raja piti',missed:'Ei saavutettu',exceeded:'Yläraja ylitetty',onPlan:'Aikataulussa',ahead:'Aikataulussa: {n} päivää edellä',warn:'Huomio: {n} päivää jäljessä',bad:'⚠ Vaarassa: {n} päivää jäljessä',once:'Avoin (kertatavoite, 31.12. mennessä)',onceLate:'⚠ Kertatavoite on yhä avoin',need:'Tavoite tänään: {s}. Jäljellä {r} eli {rate}.',budget:'Suunnitelma tähän mennessä: enintään {s}. Jäljellä {r} eli enintään {rate}.',week:'{v} viikossa',month:'{v} kuukaudessa',nBad:'{n} vaarassa',nWarn:'{n} jäljessä',ranks:['Perusleiri','Vaeltaja','Kiipeilijä','Vuorikonkari','Huipun valloittaja']}};
 const $=i=>document.getElementById(i);
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
-const num=v=>{v=String(v).trim().replace(/\s/g,'');if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return v===''?NaN:Number(v)};
-const fmt=v=>v.toLocaleString('de-DE',{maximumFractionDigits:2});
-const start=new Date(2027,0,1),end=new Date(2028,0,1),now=new Date();
-const elapsed=Math.min(1,Math.max(0,(now-start)/(end-start)));
-$('days').textContent=now<start?`Start in ${Math.ceil((start-now)/864e5)} Tagen. Leg deine Ziele schon an.`:now<end?`Noch ${Math.ceil((end-now)/864e5)} Tage`:'Das Jahr ist geschafft.';
-let goals=[],col=null,editing=null;
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);return true}catch(e){return null}};
+let lang=store('zielpfad-lang')||(navigator.language||'de').slice(0,2);if(!L[lang])lang='en';
+let T=L[lang];
+const tr=(k,o={})=>T[k].replace(/\{(\w+)\}/g,(m,x)=>o[x]);
+const num=v=>{v=String(v).trim().replace(/\s/g,'');if(lang==='en')v=v.replace(/,/g,'');else if(v.includes(','))v=v.replace(/\./g,'').replace(',','.');return v===''?NaN:Number(v)};
+const fmt=v=>(Math.round(v*10)/10).toLocaleString(T.loc);
 const day=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5;
-const total=day(end)-day(start);
-const passed=Math.min(total,Math.max(0,day(now)-day(start)));
-const left=total-passed;
-const r1=v=>fmt(Math.round(v*10)/10);
-const days=n=>n===1?'1 Tag':n+' Tagen';
-function check(g){
- const p=prog(g),once=g.s===0&&g.t===1,need=Math.abs(g.t-g.c),u=g.u?' '+g.u:'';
- if(p>=1)return{k:'ok',h:'Gipfel erreicht!',d:''};
- if(!left)return{k:'bad',h:'Nicht erreicht',d:`Es fehlten ${r1(need)}${u}.`};
- if(once){const late=passed>0&&left<=60;return{k:late?(left<=30?'bad':'warn'):'ok',h:late?(left<=30?'⚠ Gefährdet':'Achtung'):'Offen',d:`Einmaliges Ziel, bis 31.12. (Resttage: ${left})`}}
- const week=need/left*7,rate=week>=1?`${r1(week)}${u} pro Woche`:`${r1(need/left*30.4)}${u} pro Monat`;
- const d=`Noch ${r1(need)}${u} in ${days(left)}${left<7?'':', also '+rate}.`;
- if(!passed)return{k:'ok',h:'Bereit zum Start',d};
- const share=passed/total,soll=g.s+(g.t-g.s)*share,behind=(share-p)*total,factor=(1-p)/(1-share);
- const gap=`Soll heute: ${r1(soll)}${u}. ${d}`;
- if(behind>30||(behind>7&&factor>=1.5))return{k:'bad',h:`⚠ Gefährdet: ${Math.round(behind)} Tage im Rückstand`,d:gap};
- if(behind>14)return{k:'warn',h:`Achtung: ${Math.round(behind)} Tage im Rückstand`,d:gap};
- return{k:'ok',h:'Im Plan',d:gap};
+const start=new Date(2027,0,1),total=365,now=new Date();
+const passed=Math.min(total,Math.max(0,day(now)-day(start))),left=total-passed,share=passed/total;
+let goals=[];try{goals=JSON.parse(store('zielpfad'))||[]}catch(e){}
+let editing=null;
+const clamp=v=>Math.min(1,Math.max(0,v));
+const prog=g=>g.k==='max'?g.c/g.t:g.t===g.s?0:clamp((g.c-g.s)/(g.t-g.s));
+function stars(g){
+ if(g.k!=='max')return [.25,.5,.75,1].map(m=>prog(g)>=m);
+ return [3,6,9,12].map(m=>{const end=day(new Date(2027,m,1))-day(start);if(passed<end||(g.since||0)>=end)return false;
+  if(end===total)return g.c<=g.t;
+  const e=(Array.isArray(g.h)?g.h:[]).filter(x=>x[0]<end).pop();return (e?e[1]:0)<=g.t*end/total});
 }
-const prog=g=>g.t===g.s?0:Math.min(1,Math.max(0,(g.c-g.s)/(g.t-g.s)));
-
+function check(g){
+ const max=g.k==='max',p=prog(g),once=!max&&g.s===0&&g.t===1,u=g.u?' '+g.u:'',q=v=>fmt(v)+u;
+ if(max&&g.c>g.t)return{k:'bad',h:T.exceeded,d:'+'+q(g.c-g.t)};
+ if(!max&&p>=1)return{k:'ok',h:T.done,d:''};
+ if(!left)return max?{k:'ok',h:T.kept,d:''}:{k:'bad',h:T.missed,d:''};
+ if(once){const late=passed>0&&left<=60;return late?{k:left<=30?'bad':'warn',h:T.onceLate,d:tr('daysLeft',{d:left})}:{k:'ok',h:T.once,d:''}}
+ const rest=Math.abs(g.t-g.c),perWeek=rest/left*7,rate=perWeek>=1||left<31?tr('week',{v:q(Math.min(rest,perWeek))}):tr('month',{v:q(rest/left*30.4)});
+ const soll=max?g.t*share:g.s+(g.t-g.s)*share,d=tr(max?'budget':'need',{s:q(soll),r:q(rest),rate});
+ if(!passed)return{k:'ok',h:T.ready,d};
+ const lead=(max?share-p:p-share)*total,n=Math.round(Math.abs(lead));
+ const factor=max?(1-share)/Math.max(1-p,1e-9):(1-p)/(1-share);
+ if(lead< -30||(lead< -7&&factor>=1.5))return{k:'bad',h:tr('bad',{n}),d};
+ if(lead< -14)return{k:'warn',h:tr('warn',{n}),d};
+ return{k:'ok',h:lead>=1.5?tr('ahead',{n}):T.onPlan,d};
+}
 function render(){
- let stars=0,sum=0;const alerts={warn:0,bad:0};const list=$('list');list.replaceChildren();
+ let count=0,ok=0;const alerts={warn:0,bad:0},list=$('list');list.replaceChildren();
  for(const g of goals){
-  const p=prog(g);sum+=p;const got=[.25,.5,.75,1].filter(m=>p>=m).length;stars+=got;
+  const max=g.k==='max',p=prog(g),got=stars(g),r=check(g);count+=got.filter(Boolean).length;r.k==='ok'?ok++:alerts[r.k]++;
   const c=el('section','card'),head=el('div','row between');
-  head.append(el('h2','',g.n),el('strong','',Math.floor(p*100)+' %'));
-  const path=el('div','path'),fill=el('div','fill');fill.style.width=p*100+'%';path.append(fill);
-  [.25,.5,.75,1].forEach(m=>{const f=el('span','flag'+(p>=m?' on':''),p>=m?'★':'☆');f.style.left=m*100+'%';path.append(f)});
-  const r=check(g),once=g.s===0&&g.t===1;if(r.k!=='ok')alerts[r.k]++;
-  if(!once&&passed&&left){const m=el('span','soll');m.style.left=passed/total*100+'%';path.append(m)}
-  const info=el('div');info.append(el('p','mut',`${fmt(g.c)} von ${fmt(g.t)} ${g.u}`),el('p','state '+r.k,r.h),el('p','mut',r.d));
-  const act=el('div','row'),inp=el('input','val');inp.inputMode='decimal';inp.id='v-'+g.id;inp.placeholder='Neuer Stand';inp.setAttribute('aria-label','Neuer Stand für '+g.n);
-  const set=el('button','','Eintragen');set.onclick=()=>{const v=num(inp.value);if(isFinite(v))save({...g,c:v});else inp.focus()};
-  const step=g.t>=g.s?1:-1,plus=el('button','pri',step>0?'+1':'−1');plus.onclick=()=>save({...g,c:Math.round((g.c+step)*100)/100});
+  head.append(el('h2','',g.n),el('strong','',max?tr('usedPct',{p:Math.round(p*100)}):Math.floor(p*100)+' %'));
+  const path=el('div','path'),fill=el('div','fill'+(max?' '+r.k:''));fill.style.width=clamp(p)*100+'%';path.append(fill);
+  got.forEach((on,i)=>{const f=el('span','flag'+(on?' on':''),on?'★':'☆');f.style.left=(i+1)*25+'%';path.append(f)});
+  if(passed&&left&&!(g.k!=='max'&&g.s===0&&g.t===1)){const m=el('span','soll');m.style.left=share*100+'%';path.append(m)}
+  const info=el('div');info.append(el('p','mut',tr(max?'used':'of',{c:fmt(g.c),t:fmt(g.t)})+' '+g.u),el('p','state '+r.k,r.h),el('p','mut',r.d));
+  const act=el('div','row'),inp=el('input','val');inp.inputMode='decimal';inp.placeholder=T.newVal;inp.setAttribute('aria-label',T.newVal+': '+g.n);
+  const set=el('button','',T.enter);set.onclick=()=>{const v=num(inp.value);if(isFinite(v)&&(!max||v>=0))update(g,v);else inp.focus()};
+  const step=max||g.t>=g.s?1:-1,plus=el('button','pri',step>0?'+1':'−1');plus.onclick=()=>update(g,Math.round((g.c+step)*100)/100);
   act.append(plus,inp,set);
-  const more=el('div','row between'),ed=el('button','link','Bearbeiten'),del=el('button','link','Löschen');
+  const more=el('div','row between'),ed=el('button','link',T.edit),del=el('button','link',T.del);
   ed.onclick=()=>open(g);
-  del.onclick=()=>{if(del.dataset.sure)remove(g);else{del.dataset.sure=1;del.textContent='Wirklich löschen?'}};
+  del.onclick=()=>{if(del.dataset.sure){goals=goals.filter(x=>x!==g);persist()}else{del.dataset.sure=1;del.textContent=T.sure}};
   more.append(ed,del);c.append(head,path,info,act,more);list.append(c);
  }
- const al=$('alert'),n=alerts.warn+alerts.bad;al.hidden=!n;al.className='card state '+(alerts.bad?'bad':'warn');
- al.textContent=[alerts.bad&&`${alerts.bad} gefährdet`,alerts.warn&&`${alerts.warn} mit Rückstand`].filter(Boolean).join(' · ');
- $('total').textContent=(goals.length?Math.floor(sum/goals.length*100):0)+' %';
- $('stars').textContent='★ '+stars;
- const share=goals.length?stars/(goals.length*4):0;
- $('rank').textContent=share>=1?'Gipfelstürmer':share>=.75?'Bergprofi':share>=.5?'Kletterer':share>=.25?'Wanderer':'Basislager';
- $('msg').textContent=goals.length?'':'Noch keine Ziele. Tippe auf „Neues Ziel“.';
+ $('total').textContent=ok+'/'+goals.length;$('stars').textContent='★ '+count;
+ $('rank').textContent=T.ranks[goals.length?Math.floor(count/goals.length):0];
+ const al=$('alert');al.hidden=!(alerts.warn+alerts.bad);al.className='card state '+(alerts.bad?'bad':'warn');
+ al.textContent=[alerts.bad&&tr('nBad',{n:alerts.bad}),alerts.warn&&tr('nWarn',{n:alerts.warn})].filter(Boolean).join(' · ');
+ $('msg').textContent=goals.length?'':T.empty;
 }
-function open(g){editing=g||null;$('ft').textContent=g?'Ziel bearbeiten':'Neues Ziel';$('form').reset();
- if(g){$('n').value=g.n;$('s').value=fmt(g.s);$('t').value=fmt(g.t);$('u').value=g.u}
- $('form').hidden=false;$('new').hidden=true;$('form').scrollIntoView({behavior:'smooth'});}
+function persist(){const saved=store('zielpfad',JSON.stringify(goals));render();if(!saved)$('msg').textContent=T.saveErr}
+function update(g,v){g.c=v;g.h=(Array.isArray(g.h)?g.h:[]).filter(x=>x[0]!==passed).concat([[passed,v]]);persist()}
+function formText(){const max=$('k').value==='max';$('sl').hidden=max;$('tl').textContent=max?T.limit:T.target;$('hint').textContent=max?T.hintMax:T.hintUp;$('ft').textContent=editing?T.editGoal:T.newGoal}
+function language(){T=L[lang];document.documentElement.lang=lang;$('lang').value=lang;
+ document.querySelectorAll('[data-i]').forEach(e=>e.textContent=T[e.dataset.i]);
+ $('days').textContent=now<start?T.startsIn+': '+(day(start)-day(now)):left?tr('daysLeft',{d:left}):T.over;
+ formText();render()}
+function open(g){editing=g||null;$('form').reset();
+ if(g){$('k').value=g.k||'up';$('n').value=g.n;$('s').value=fmt(g.s);$('t').value=fmt(g.t);$('u').value=g.u}
+ formText();$('form').hidden=false;$('new').hidden=true;$('form').scrollIntoView({behavior:'smooth'})}
 function close(){$('form').hidden=true;$('new').hidden=false;editing=null}
-const fail=()=>{$('msg').textContent='Speichern hat nicht geklappt. Bitte prüfe die Verbindung und versuche es noch einmal.'};
-async function save(g){
- try{const {id,...d}=g;
-  if(col)await col.doc(id).set(d);
-  else{const i=goals.findIndex(x=>x.id===id);i<0?goals.push(g):goals[i]=g;localStorage.setItem('zielpfad',JSON.stringify(goals));render()}
-  return true}catch(e){fail();return false}
-}
-async function remove(g){
- try{if(col)await col.doc(g.id).delete();else{goals=goals.filter(x=>x.id!==g.id);localStorage.setItem('zielpfad',JSON.stringify(goals));render()}}catch(e){fail()}
-}
-$('new').onclick=()=>open();$('cancel').onclick=close;
-$('form').onsubmit=async e=>{e.preventDefault();
- const s=num($('s').value),t=num($('t').value);
- if(!isFinite(s)||!isFinite(t)||s===t){$('ft').textContent='Start und Ziel: zwei verschiedene Zahlen';return}
- const c=editing?(editing.c===editing.s?s:editing.c):s;
- if(await save({id:editing?editing.id:'g'+Date.now().toString(36),n:$('n').value.trim(),s,t,c,u:$('u').value.trim()}))close();
-};
-
-try{goals=JSON.parse(localStorage.getItem('zielpfad'))||[]}catch(e){}
-$('new').disabled=false;render();
-navigator.storage?.persist?.();
+$('new').onclick=()=>open();$('cancel').onclick=close;$('k').onchange=formText;
+$('lang').onchange=e=>{lang=e.target.value;store('zielpfad-lang',lang);close();language()};
+$('form').onsubmit=e=>{e.preventDefault();
+ const k=$('k').value,s=k==='max'?0:num($('s').value),t=num($('t').value);
+ if(!isFinite(s)||!isFinite(t)||s===t||(k==='max'&&t<=0)){$('ft').textContent=T.badInput;return}
+ const d={k,n:$('n').value.trim(),s,t,u:$('u').value.trim()};
+ if(editing){const c=k!=='max'&&editing.c===editing.s?s:editing.c;Object.assign(editing,d,{c})}
+ else goals.push({id:'g'+Date.now().toString(36),...d,c:s,h:[],since:passed});
+ close();persist()};
 $('exp').onclick=async()=>{
  const f=new File([JSON.stringify(goals)],'zielpfad-sicherung.json',{type:'application/json'});
  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}
- else{const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()}
-};
+ else{const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()}};
 $('imp').onchange=async e=>{
  try{const d=JSON.parse(await e.target.files[0].text());
   if(!Array.isArray(d)||!d.every(g=>g&&typeof g.id==='string'&&typeof g.n==='string'&&[g.s,g.t,g.c].every(Number.isFinite)))throw 0;
-  goals=d.map(g=>({...g,u:String(g.u||'')}));localStorage.setItem('zielpfad',JSON.stringify(goals));render();
- }catch(x){$('msg').textContent='Diese Datei ist keine gültige Sicherung.'}
- e.target.value='';
-};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+  goals=d.map(g=>({...g,u:String(g.u||'')}));persist();
+ }catch(x){$('msg').textContent=T.badFile}
+ e.target.value=''};
+language();
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
 })();
 </script>
-
 </body></html>
